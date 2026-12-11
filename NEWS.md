@@ -15,6 +15,11 @@
 
 ## Changes
 
+* `get_statistic()` for `mgcv::gam()` and `scam::scam()` models stores the name of
+  the test statistic of each parameter (`"t"`, `"z"`, `"F"` or `"Chi2"`) in the
+  new attribute `statistic_type`, because parametric and smooth terms have
+  different statistics (#135).
+
 * `get_sigma()` for `svyglm` models returns the square root of the dispersion.
   It previously returned the dispersion, which is a variance.
 
