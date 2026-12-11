@@ -672,11 +672,10 @@ get_statistic.summary.gam <- function(x, statistic = "t-statistic", ...) {
 .gam_statistic_type <- function(out, p.table, s.table) {
   label <- function(tab) {
     nm <- colnames(tab)[3]
-    switch(
-      nm,
+    switch(nm,
       `t value` = "t",
       `z value` = "z",
-      `Chi.sq` = "Chi2",
+      Chi.sq = "Chi2",
       nm
     )
   }
@@ -689,6 +688,10 @@ get_statistic.summary.gam <- function(x, statistic = "t-statistic", ...) {
 
 #' @export
 get_statistic.scam <- get_statistic.gam
+
+
+#' @export
+get_statistic.summary.scam <- get_statistic.summary.gam
 
 
 #' @export
