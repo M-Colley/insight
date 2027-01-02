@@ -79,6 +79,8 @@ n_grouplevels <- function(x, ...) {
       rbind,
       lapply(re_int, function(i) {
         pars <- unlist(strsplit(i, ":", fixed = TRUE))
+        # columns have no backticks, unlike names with spaces from find_random()
+        pars <- gsub("^`(.*)`$", "\\1", pars)
         data.frame(
           Group = i,
           N_levels = nrow(unique(re_data[pars])),

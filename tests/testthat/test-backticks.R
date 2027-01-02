@@ -164,3 +164,26 @@ test_that("text_remove_backticks, matrix", {
   out <- text_remove_backticks(x)
   expect_identical(list(as.character(1:3), as.character(1:3)), dimnames(out))
 })
+
+test_that("backticks, grouping factors with a space in the name", {
+  skip_if_not_installed("lme4")
+  set.seed(1)
+  d <- data.frame(PID = gl(20, 6), SID = gl(40, 3), x = rnorm(120))
+  d$n <- rpois(120, exp(rnorm(20)[d$PID]))
+  d[c("P ID", "S ID")] <- d[c("PID", "SID")]
+  m1 <- lme4::glmer(n ~ x + (1 | `P ID`), data = d, family = poisson())
+  m2 <- lme4::glmer(n ~ x + (1 | PID), data = d, family = poisson())
+  expect_identical(find_variables(m1)$random, "P ID")
+  expect_identical(find_random(m1, split_nested = TRUE, flatten = TRUE), "P ID")
+  expect_identical(find_random(m1)$random, "`P ID`")
+  expect_named(get_random(m1), "P ID")
+  expect_s4_class(null_model(m1), "glmerMod")
+  expect_identical(get_df(m1, type = "betwithin"), get_df(m2, type = "betwithin"))
+  expect_equal(get_variance(m1), get_variance(m2), tolerance = 1e-5, ignore_attr = TRUE)
+
+  # nested
+  m3 <- suppressMessages(lme4::lmer(n ~ x + (1 | `P ID` / `S ID`), data = d))
+  expect_identical(find_variables(m3)$random, c("S ID", "P ID"))
+  expect_identical(n_grouplevels(m3)$Group, c("S ID", "P ID", "`S ID`:`P ID`"))
+  expect_identical(n_grouplevels(m3)$N_levels, c(40L, 20L, 40L))
+})

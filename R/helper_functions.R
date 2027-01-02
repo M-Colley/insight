@@ -182,6 +182,10 @@
     # remove parenthesis for nested models
     re <- unique(unlist(strsplit(re, ":", fixed = TRUE)))
 
+    # each element is one variable now, so names like `P ID` need no backticks.
+    # Callers use them as symbols or as column names (#1468)
+    re <- gsub("^`(.*)`$", "\\1", re)
+
     # nested random effects, e.g. g1 / g2 / g3, deparse to "g0:(g1:g2)".
     # when we split at ":", we have "g0", "(g1" and "g2)". In such cases,
     # we need to remove the parentheses. But we need to preserve them in
