@@ -7,6 +7,7 @@ m <- bife::bife(long ~ Sepal.Width + Petal.Length + Petal.Width | Species, data 
 ape <- bife::get_APEs(m)
 
 test_that("model_info, bife", {
+  expect_false(model_info(m)$is_zero_inflated)
   expect_true(model_info(m)$is_binomial)
   expect_true(model_info(m)$is_logit)
 })

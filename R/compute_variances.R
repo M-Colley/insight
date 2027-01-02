@@ -521,8 +521,13 @@
     sig <- 1
   }
 
-  if (inherits(model, "lme") && !is.null(model$modelStruct$varStruct)) {
-    # nlme stores the inverse residual standard deviation multipliers.
+  if (
+    inherits(model, "lme") &&
+      !inherits(model, "glmmPQL") &&
+      !is.null(model$modelStruct$varStruct)
+  ) {
+    # nlme stores the inverse residual standard deviation multipliers. Those of
+    # glmmPQL models are the weights of the working model, which we don't need.
     var_weights <- nlme::varWeights(model$modelStruct$varStruct)
     return(mean((sig / var_weights)^2))
   }

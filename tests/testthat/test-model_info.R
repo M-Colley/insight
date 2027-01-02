@@ -148,3 +148,21 @@ test_that("model_info, glmnet", {
   expect_true(mi$is_binomial)
   expect_true(mi$is_probit)
 })
+
+test_that("model_info, glmmPQL", {
+  skip_if_not_installed("MASS")
+  skip_if_not_installed("nlme")
+  data(bacteria, package = "MASS")
+  m <- MASS::glmmPQL(
+    y ~ trt,
+    random = ~ 1 | ID,
+    family = binomial(),
+    data = bacteria,
+    verbose = FALSE
+  )
+  out <- model_info(m)
+  expect_true(out$is_binomial)
+  expect_true(out$is_mixed)
+  expect_false(out$is_zero_inflated)
+  expect_false(out$is_zeroinf)
+})

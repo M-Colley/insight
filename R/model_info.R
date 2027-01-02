@@ -630,10 +630,20 @@ model_info.MixMod <- function(x, verbose = TRUE, ...) {
 }
 
 #' @export
-model_info.glmmPQL <- model_info.MixMod
+model_info.glmmPQL <- function(x, verbose = TRUE, ...) {
+  faminfo <- x$family
+  .retrieve_model_info(
+    x = x,
+    fitfam = faminfo$family,
+    logit.link = faminfo$link == "logit",
+    link.fun = faminfo$link,
+    verbose = verbose,
+    ...
+  )
+}
 
 #' @export
-model_info.bife <- model_info.MixMod
+model_info.bife <- model_info.glmmPQL
 
 
 #' @export
