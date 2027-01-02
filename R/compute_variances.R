@@ -105,13 +105,15 @@
 
   # the null model, its mixed-model information and its random effect
   # variances are only needed for the distribution-specific variance of some
-  # families (count, Tweedie, beta, beta-binomial, log-normal, and the
-  # observation-level approximation of binomial models). They are fitted
-  # lazily, on first use. Gaussian models use the standard deviation on the
-  # data scale. Cumulative brms models use a constant on the link scale.
+  # families (count, Tweedie, beta, beta-binomial, log-normal, Gaussian with log
+  # link, and the observation-level approximation of binomial models). They are
+  # fitted lazily, on first use. Other Gaussian models use the standard
+  # deviation on the data scale. Cumulative brms models use a constant on the
+  # link scale.
   linear_data_variance <- faminfo$is_linear &&
     !faminfo$is_tweedie &&
-    !identical(faminfo$family, "lognormal")
+    !identical(faminfo$family, "lognormal") &&
+    !.residual_depends_on_mean(faminfo)
   cumulative_link_variance <- .is_brms_cumulative(model) &&
     approx_method != "observation_level"
   needs_null_model <- !linear_data_variance && !cumulative_link_variance
@@ -518,6 +520,10 @@
         return(NULL)
       }
     }
+    # these families need sigma, and we can't get it for Gamma models from brms
+    if (.residual_depends_on_mean(faminfo)) {
+      return(.badlink(faminfo$link_function, faminfo$family, verbose = verbose))
+    }
     sig <- 1
   }
 
@@ -589,9 +595,9 @@
   # Distribution-specific variance depends on the model-family
   # and the related link-function
 
-  if (identical(faminfo$family, "lognormal")) {
-    # log-normal ----
-    # ---------------
+  if (identical(faminfo$family, "lognormal") || .residual_depends_on_mean(faminfo)) {
+    # log-normal, and Gaussian, Gamma and inverse Gaussian with most links ----
+    # -------------------------------------------------------------------------
 
     resid.variance <- .variance_distributional(
       model,
@@ -730,13 +736,11 @@
       .badlink(faminfo$link_function, faminfo$family, verbose = verbose)
     )
   } else if (faminfo$family %in% c("Gamma", "gamma")) {
-    # Gamma  ----
-    # -----------
+    # Gamma with log link ----
+    # ------------------------
 
     resid.variance <- switch(
       faminfo$link_function,
-      inverse = ,
-      identity = stats::family(model)$variance(sig),
       log = switch(
         approx_method,
         delta = 1 / sig^-2,
@@ -1004,6 +1008,14 @@
       } else {
         exp(mu + 0.5 * as.vector(revar_null))
       },
+      # these families have the same expected mean if they have a log link
+      gaussian = ,
+      skewnormal = ,
+      inverse.gaussian = if (identical(faminfo$link_function, "log")) {
+        exp(mu + 0.5 * as.vector(revar_null))
+      } else {
+        link_inverse(model)(mu)
+      },
       # all other models
       link_inverse(model)(mu)
     )
@@ -1012,6 +1024,10 @@
   # average over observations for models with offset
   if (length(mu) > 1L) {
     mu <- mean(mu)
+  }
+
+  if (.residual_depends_on_mean(faminfo)) {
+    return(.variance_family_dispersion(mu, sig, faminfo, approx_method))
   }
 
   # ------------------------------------------------------------------
@@ -1227,6 +1243,49 @@
     trigamma = trigamma(cvsquared),
     log1p(cvsquared)
   )
+}
+
+
+# TRUE for Gaussian, Gamma and inverse Gaussian models whose residual variance on
+# the scale of the linear predictor depends on the mean of the response. This is
+# not the case for Gaussian models with identity link, and for Gamma models with
+# log link.
+# -----------------------------------------------------------------------------
+.residual_depends_on_mean <- function(faminfo) {
+  if (is.null(faminfo$family)) {
+    return(FALSE)
+  }
+  links <- switch(
+    tolower(faminfo$family),
+    gaussian = ,
+    skewnormal = c("log", "inverse"),
+    gamma = c("identity", "inverse"),
+    inverse.gaussian = c("identity", "log", "inverse", "1/mu^2")
+  )
+  isTRUE(faminfo$link_function %in% links)
+}
+
+
+# Residual variance of Gaussian, Gamma and inverse Gaussian models on the scale of
+# the linear predictor. The response has the variance sigma^2 * V(mu), with V(mu)
+# = 1, mu^2 or mu^3. For the log link, we use the approximations of Nakagawa et al.
+# 2017. For other links, we use the delta method, which divides the variance by
+# the squared derivative of the inverse link (1 for the identity link).
+# -----------------------------------------------------------------------------
+.variance_family_dispersion <- function(mu, sig, faminfo, approx_method) {
+  variance <- sig^2 *
+    switch(tolower(faminfo$family), gamma = mu^2, inverse.gaussian = mu^3, 1)
+  if (identical(faminfo$link_function, "log")) {
+    cvsquared <- variance / mu^2
+    return(switch(
+      approx_method,
+      delta = cvsquared,
+      trigamma = trigamma(1 / cvsquared),
+      log1p(cvsquared)
+    ))
+  }
+  link <- stats::make.link(faminfo$link_function)
+  variance / link$mu.eta(link$linkfun(mu))^2
 }
 
 
