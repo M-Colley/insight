@@ -41,7 +41,10 @@ test_that("glmmTMB, Poisson zero-inflated", {
     data = Salamanders
   )
   out1 <- suppressWarnings(MuMIn::r.squaredGLMM(m))
-  out2 <- performance::r2_nakagawa(m)
+  out2 <- performance::r2_nakagawa(m, model_component = "conditional", verbose = FALSE)
+  # the zero part adds variance, so the R2 of the full model is lower
+  out <- performance::r2_nakagawa(m)
+  expect_lt(out$R2_conditional, out2$R2_conditional)
   # matches delta values
   expect_equal(out1[1, "R2m"], out2$R2_marginal, ignore_attr = TRUE, tolerance = 1e-4)
   expect_equal(out1[1, "R2c"], out2$R2_conditional, ignore_attr = TRUE, tolerance = 1e-4)
@@ -78,7 +81,12 @@ test_that("glmmTMB, Poisson zero-inflated", {
     data = Salamanders
   ))
   out1 <- suppressWarnings(MuMIn::r.squaredGLMM(m))
-  out2 <- suppressWarnings(performance::r2_nakagawa(m, tolerance = 1e-8))
+  out2 <- suppressWarnings(performance::r2_nakagawa(
+    m,
+    tolerance = 1e-8,
+    model_component = "conditional",
+    verbose = FALSE
+  ))
   # matches delta values
   expect_equal(out1[1, "R2m"], out2$R2_marginal, ignore_attr = TRUE, tolerance = 1e-4)
   expect_equal(out1[1, "R2c"], out2$R2_conditional, ignore_attr = TRUE, tolerance = 1e-4)

@@ -715,6 +715,7 @@
 
     resid.variance <- switch(
       faminfo$link_function,
+      sqrt = ,
       log = .variance_distributional(
         model,
         faminfo = faminfo,
@@ -726,7 +727,6 @@
         model_component = model_component,
         verbose = verbose
       ),
-      sqrt = 0.25 * sig,
       .badlink(faminfo$link_function, faminfo$family, verbose = verbose)
     )
   } else if (faminfo$family %in% c("Gamma", "gamma")) {
@@ -912,6 +912,12 @@
 ) {
   check_if_installed("lme4", "to compute variances for mixed models")
 
+  # for the square root link, we always use the delta method
+  sqrt_link <- identical(faminfo$link_function, "sqrt")
+  if (sqrt_link) {
+    approx_method <- "delta"
+  }
+
   # cpglmm() models always have a Tweedie distribution. model_info() labels the
   # link as "tweedie" only if it was given as a number, so we also need to check
   # for the log link ("log" or the default), which has a link power of 0
@@ -993,7 +999,11 @@
       truncated_poisson = ,
       truncated_nbinom1 = ,
       truncated_nbinom2 = ,
-      `negative binomial` = exp(mu + 0.5 * as.vector(revar_null)),
+      `negative binomial` = if (sqrt_link) {
+        mu^2 + as.vector(revar_null)
+      } else {
+        exp(mu + 0.5 * as.vector(revar_null))
+      },
       # all other models
       link_inverse(model)(mu)
     )
@@ -1047,6 +1057,11 @@
     return(.variance_family_beta_link(mu, sig, faminfo$link_function, approx_method))
   }
 
+  # for the square root link, this is already the residual variance
+  if (sqrt_link && !is.null(cv2_direct)) {
+    return(cv2_direct)
+  }
+
   cvsquared <- if (!is.null(cv2_direct)) {
     # for the trigamma approximation, we need the inverse
     if (identical(approx_method, "trigamma")) 1 / cv2_direct else cv2_direct
@@ -1077,7 +1092,6 @@
             nbinom = ,
             nbinom1 = ,
             nbinom2 = ,
-            nbinom12 = ,
             negbinomial = ,
             `negative binomial` = ,
             `zero-inflated negative binomial` = .variance_family_nbinom(
@@ -1120,7 +1134,6 @@
             nbinom = ,
             nbinom1 = ,
             nbinom2 = ,
-            nbinom12 = ,
             quasipoisson = ,
             negbinomial = ,
             `negative binomial` = ,
@@ -1169,7 +1182,6 @@
             nbinom = ,
             nbinom1 = ,
             nbinom2 = ,
-            nbinom12 = ,
             negbinomial = ,
             genpois = ,
             `negative binomial` = ((1 / mu) + (1 / dispersion_param))^-1,
@@ -1183,7 +1195,6 @@
             nbinom = ,
             nbinom1 = ,
             nbinom2 = ,
-            nbinom12 = ,
             negbinomial = ,
             genpois = ,
             `negative binomial` = (1 / mu) + (1 / dispersion_param),
@@ -1205,6 +1216,11 @@
     )
   }
 
+  # delta method for the square root link, Var(y) / (4 * mu)
+  if (sqrt_link) {
+    return(0.25 * mu * cvsquared)
+  }
+
   switch(
     approx_method,
     delta = cvsquared,
@@ -1217,12 +1233,15 @@
 # Squared coefficient of variation, Var(y) / E(y)^2, of the response of some
 # glmmTMB families, evaluated at the mean "mu" of the null model (as in
 # Nakagawa et al. 2017 for Poisson and negative binomial models). Returns NULL
-# for all other models and families.
+# for all other models and families. For models with square root link, it returns
+# the residual variance of the delta method, Var(y) / (4 * E(y)).
 #
 # - lognormal: glmmTMB parameterizes the mean and the standard deviation on the
 #   data scale, so Var(y) = sigma^2. On the log scale, log(1 + sigma^2 / mu^2)
 #   is the variance of the latent normal distribution.
-# - genpois: Var(y) = sigma * mu (?glmmTMB::family_glmmTMB).
+# - count models: Var(y) = mu (Poisson), mu * (1 + sigma) (nbinom1), mu * (1 + mu /
+#   sigma) (nbinom2), mu * (1 + sigma + mu / psi) (nbinom12), and sigma * mu
+#   (genpois), see ?glmmTMB::family_glmmTMB. glmmTMB stores psi on the log scale.
 # - zero-inflated and hurdle count models (full model): with P(y = 0) = p, and
 #   mean m and variance v of the conditional (untruncated or zero-truncated)
 #   distribution, E(y) = (1 - p) * m and Var(y) = (1 - p) * v + p * (1 - p) * m^2.
@@ -1242,19 +1261,13 @@
     return(NULL)
   }
   fam <- faminfo$family
+  sqrt_link <- identical(faminfo$link_function, "sqrt")
   is_full <- identical(model_component, "full")
   has_zero_part <- is_full && (isTRUE(faminfo$is_zero_inflated) || isTRUE(faminfo$is_hurdle))
 
   if (identical(fam, "lognormal")) {
     return(sig^2 / mu^2)
   }
-  if (identical(fam, "genpois") && !has_zero_part) {
-    return(sig / mu)
-  }
-  if (!has_zero_part) {
-    return(NULL)
-  }
-
   # variance and probability of a zero of the untruncated distribution
   untruncated <- switch(
     fam,
@@ -1264,6 +1277,10 @@
     truncated_nbinom2 = list(v = mu * (1 + mu / sig), p0 = (1 + mu / sig)^-sig),
     nbinom1 = ,
     truncated_nbinom1 = list(v = mu * (1 + sig), p0 = (1 + sig)^(-mu / sig)),
+    nbinom12 = list(
+      v = mu * (1 + sig + mu / exp(model$fit$par[["psi"]])),
+      p0 = NA_real_
+    ),
     genpois = list(v = mu * sig, p0 = NA_real_)
   )
   if (is.null(untruncated)) {
@@ -1278,6 +1295,11 @@
   } else {
     m <- mu
     v <- untruncated$v
+  }
+
+  # without zero-part, or for the conditional component only
+  if (!has_zero_part) {
+    return(if (sqrt_link) 0.25 * v / m else v / m^2)
   }
 
   # probability of a zero from the zero-part of the null model. Random effects
@@ -1297,6 +1319,9 @@
   }
   p <- if (length(zi_intercept) > 0) stats::plogis(unname(zi_intercept[1])) else 0
 
+  if (sqrt_link) {
+    return(0.25 * (v / m + p * m))
+  }
   (v / m^2 + p) / (1 - p)
 }
 
@@ -1621,16 +1646,6 @@
       return(rep(1e-16, length(mu)))
     }
     mu * (1 + sig)
-  } else if (identical(faminfo$family, "nbinom12")) {
-    # nbinom12-family from glmmTMB requires psi-parameter
-    if ("psi" %in% names(model$fit$par)) {
-      psi <- model$fit$par["psi"]
-    } else {
-      format_error(
-        "Could not extract psi-parameter for the distributional variance for nbinom12-family."
-      )
-    }
-    stats::family(model)$variance(mu, sig, psi)
   } else {
     stats::family(model)$variance(mu, sig)
   }
@@ -1641,36 +1656,7 @@
 # the distributional variance is based on Zuur et al. 2012
 # ----------------------------------------------
 .variance_zinb <- function(model, sig, faminfo, family_var) {
-  if (inherits(model, "glmmTMB")) {
-    if (identical(faminfo$family, "nbinom12")) {
-      # nbinom12-family from glmmTMB requires psi-parameter
-      if ("psi" %in% names(model$fit$par)) {
-        psi <- model$fit$par["psi"]
-      } else {
-        format_error(
-          "Could not extract psi-parameter for the distributional variance for nbinom12-family."
-        )
-      }
-    }
-    v <- stats::family(model)$variance
-    # zi probability
-    p <- stats::predict(model, type = "zprob")
-    # mean of conditional distribution
-    mu <- stats::predict(model, type = "conditional")
-    # sigma
-    betadisp <- model$fit$par["betadisp"]
-    k <- switch(
-      faminfo$family,
-      gaussian = exp(0.5 * betadisp),
-      Gamma = exp(-0.5 * betadisp),
-      exp(betadisp)
-    )
-    if (identical(faminfo$family, "nbinom12")) {
-      pvar <- (1 - p) * v(mu, k, psi) + mu^2 * (p^2 + p)
-    } else {
-      pvar <- (1 - p) * v(mu, k) + mu^2 * (p^2 + p)
-    }
-  } else if (inherits(model, "MixMod")) {
+  if (inherits(model, "MixMod")) {
     v <- family_var
     p <- stats::plogis(stats::predict(model, type_pred = "link", type = "zero_part"))
     mu <- suppressWarnings(stats::predict(

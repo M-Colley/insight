@@ -32,10 +32,6 @@ test_that("glmer, negbin", {
 # ==============================================================================
 
 test_that("glmmTMB, Nbinom1", {
-  # we skip this test for now, because MuMIn might use a wrong computation
-  # of the approximation here. See discussion in #877 for details
-  skip_if(TRUE)
-
   # dataset ---------------------------------
   data(Salamanders, package = "glmmTMB")
 
@@ -102,9 +98,11 @@ test_that("glmmTMB, Nbinom1", {
   # this is "sig" in insight
   thetaF <- sigma(glmmTMBf) # note that theta is called alpha in glmmadmb
   # this is what ".variance_distributional()" returns
-  VarOdF <- 1 / lambda + 1 / thetaF # the delta method
-  VarOlF <- log(1 + (1 / lambda) + (1 / thetaF)) # log-normal approximation
-  VarOtF <- trigamma((1 / lambda + 1 / thetaF)^-1) # trigamma function
+  # nbinom1 has the variance mu * (1 + sigma), which is the variance of
+  # quasi-Poisson models in Nakagawa et al. 2017, with omega = 1 + sigma
+  VarOdF <- (1 + thetaF) / lambda # the delta method
+  VarOlF <- log(1 + (1 + thetaF) / lambda) # log-normal approximation
+  VarOtF <- trigamma(lambda / (1 + thetaF)) # trigamma function
 
   # lognormal
   R2glmmM <- VarF / (VarF + sum(as.numeric(glmmTMB::VarCorr(glmmTMBf)$cond)) + VarOlF)

@@ -10,10 +10,6 @@ skip_if_not_installed("performance", minimum_version = "0.12.1")
 # ==============================================================================
 
 test_that("glmmTMB, Nbinom1 zero-inflated", {
-  # we skip this test for now, because MuMIn might use a wrong computation
-  # of the approximation here. See discussion in #877 for details
-  skip_if(TRUE)
-
   # dataset ---------------------------------
   data(Salamanders, package = "glmmTMB")
 
@@ -24,9 +20,21 @@ test_that("glmmTMB, Nbinom1 zero-inflated", {
     family = glmmTMB::nbinom1(),
     data = Salamanders
   )
-  out1 <- suppressWarnings(MuMIn::r.squaredGLMM(m))
-  out2 <- performance::r2_nakagawa(m)
-  # matches theoretical values
+  # MuMIn and performance fit different null models, so we use the same model
+  m0 <- glmmTMB::glmmTMB(
+    count ~ (1 | site),
+    ziformula = ~1,
+    family = glmmTMB::nbinom1(),
+    data = Salamanders
+  )
+  out1 <- suppressWarnings(MuMIn::r.squaredGLMM(m, null = m0))
+  out2 <- performance::r2_nakagawa(
+    m,
+    null_model = m0,
+    model_component = "conditional",
+    verbose = FALSE
+  )
+  # matches lognormal values
   expect_equal(out1[2, "R2m"], out2$R2_marginal, ignore_attr = TRUE, tolerance = 1e-4)
   expect_equal(out1[2, "R2c"], out2$R2_conditional, ignore_attr = TRUE, tolerance = 1e-4)
 
@@ -37,11 +45,23 @@ test_that("glmmTMB, Nbinom1 zero-inflated", {
     family = glmmTMB::nbinom1(),
     data = Salamanders
   ))
-  out1 <- suppressWarnings(MuMIn::r.squaredGLMM(m))
-  out2 <- performance::r2_nakagawa(m, tolerance = 1e-8)
-  # matches theoretical values
-  expect_equal(out1[2, "R2m"], out2$R2_marginal, ignore_attr = TRUE, tolerance = 1e-1)
-  expect_equal(out1[2, "R2c"], out2$R2_conditional, ignore_attr = TRUE, tolerance = 1e-1)
+  m0 <- suppressWarnings(glmmTMB::glmmTMB(
+    count ~ (1 + cover | site),
+    ziformula = ~1,
+    family = glmmTMB::nbinom1(),
+    data = Salamanders
+  ))
+  out1 <- suppressWarnings(MuMIn::r.squaredGLMM(m, null = m0))
+  out2 <- performance::r2_nakagawa(
+    m,
+    null_model = m0,
+    tolerance = 1e-10,
+    model_component = "conditional",
+    verbose = FALSE
+  )
+  # matches lognormal values
+  expect_equal(out1[2, "R2m"], out2$R2_marginal, ignore_attr = TRUE, tolerance = 1e-4)
+  expect_equal(out1[2, "R2c"], out2$R2_conditional, ignore_attr = TRUE, tolerance = 1e-4)
 
   # no random slopes, sqrt
   m <- glmmTMB::glmmTMB(
@@ -51,7 +71,7 @@ test_that("glmmTMB, Nbinom1 zero-inflated", {
     data = Salamanders
   )
   out1 <- suppressWarnings(MuMIn::r.squaredGLMM(m))
-  out2 <- performance::r2_nakagawa(m)
+  out2 <- performance::r2_nakagawa(m, model_component = "conditional", verbose = FALSE)
   # matches delta values
   expect_equal(out1[1, "R2m"], out2$R2_marginal, ignore_attr = TRUE, tolerance = 1e-4)
   expect_equal(out1[1, "R2c"], out2$R2_conditional, ignore_attr = TRUE, tolerance = 1e-4)
@@ -85,9 +105,11 @@ test_that("glmmTMB, Nbinom1 zero-inflated", {
   # this is "sig" in insight
   thetaF <- sigma(glmmTMBf) # note that theta is called alpha in glmmadmb
   # this is what ".variance_distributional()" returns
-  VarOdF <- 1 / lambda + 1 / thetaF # the delta method
-  VarOlF <- log(1 + (1 / lambda) + (1 / thetaF)) # log-normal approximation
-  VarOtF <- trigamma((1 / lambda + 1 / thetaF)^-1) # trigamma function
+  # nbinom1 has the variance mu * (1 + sigma), which is the variance of
+  # quasi-Poisson models in Nakagawa et al. 2017, with omega = 1 + sigma
+  VarOdF <- (1 + thetaF) / lambda # the delta method
+  VarOlF <- log(1 + (1 + thetaF) / lambda) # log-normal approximation
+  VarOtF <- trigamma(lambda / (1 + thetaF)) # trigamma function
 
   # test message
   expect_message(
@@ -176,7 +198,33 @@ test_that("glmmTMB, Nbinom12, zero-inflated", {
     data = Salamanders,
     REML = TRUE
   )
-  out <- performance::r2_nakagawa(m)
-  expect_equal(out$R2_conditional, 0.7857598, tolerance = 1e-4, ignore_attr = TRUE)
-  expect_equal(out$R2_marginal, 0.6742057, tolerance = 1e-4, ignore_attr = TRUE)
+  m0 <- glmmTMB::glmmTMB(
+    count ~ (1 | site),
+    ziformula = ~1,
+    family = glmmTMB::nbinom12(),
+    data = Salamanders,
+    REML = TRUE
+  )
+  out <- performance::r2_nakagawa(m, null_model = m0)
+  # mean and variance of the conditional distribution, and probability of the
+  # zero-inflation part. psi is stored on the log scale
+  mu <- exp(glmmTMB::fixef(m0)$cond[[1]] + 0.5 * glmmTMB::VarCorr(m0)$cond$site[1])
+  v <- mu * (1 + sigma(m) + mu / exp(m$fit$par[["psi"]]))
+  p <- stats::plogis(glmmTMB::fixef(m0)$zi[[1]])
+  var_residual <- log1p((v / mu^2 + p) / (1 - p))
+  var_fixed <- var(as.vector(get_modelmatrix(m) %*% glmmTMB::fixef(m)$cond))
+  var_random <- glmmTMB::VarCorr(m)$cond$site[1]
+  var_total <- var_fixed + var_random + var_residual
+  expect_equal(
+    out$R2_conditional,
+    (var_fixed + var_random) / var_total,
+    tolerance = 1e-4,
+    ignore_attr = TRUE
+  )
+  expect_equal(
+    out$R2_marginal,
+    var_fixed / var_total,
+    tolerance = 1e-4,
+    ignore_attr = TRUE
+  )
 })
