@@ -770,20 +770,29 @@
 
 # helper for .compute_variance_distribution()
 #
-# calculate weight if we have a "cbind()" response for binomial models
-# needed to weight the residual variance
+# calculate weight if we have a "cbind()" response, or a proportion with the
+# number of trials as weights, for binomial models. needed to weight the
+# residual variance
 .binomial_response_weight <- function(model) {
-  # we need this to adjust for "cbind()" outcomes
-  resp_value <- .safe(stats::model.frame(model)[, find_response(model)])
+  # the name of the column can differ from the name of the response variable, as
+  # in `cbind(hits, n - hits)`, so we don't select the response by its name
+  model_frame <- .safe(stats::model.frame(model))
+  resp_value <- .safe(stats::model.response(model_frame))
   # sanity check
   if (is.null(resp_value)) {
     resp_value <- .safe(get_data(model, source = "frame")[, find_response(model)])
   }
-  if (!is.null(resp_value) && !is.null(ncol(resp_value)) && ncol(resp_value) > 1) {
-    mean(rowSums(resp_value, na.rm = TRUE))
-  } else {
-    1
+  if (!is.null(ncol(resp_value)) && ncol(resp_value) > 1) {
+    return(mean(rowSums(resp_value, na.rm = TRUE)))
   }
+  # weights of binary outcomes are no number of trials
+  trials <- .safe(stats::model.weights(model_frame))
+  is_proportion <- is.numeric(resp_value) &&
+    any(resp_value > 0 & resp_value < 1, na.rm = TRUE)
+  if (is_proportion && !is.null(trials)) {
+    return(mean(trials, na.rm = TRUE))
+  }
+  1
 }
 
 
