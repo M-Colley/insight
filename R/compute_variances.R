@@ -527,6 +527,14 @@
     return(mean((sig / var_weights)^2))
   }
 
+  # lmer() divides the variance of each observation by its prior weight, so
+  # sigma() has the unit of the weights. We use the mean variance. This does
+  # not apply to glmmTMB, whose weights multiply the log-likelihood.
+  if (inherits(model, "merMod") && lme4::isLMM(model)) {
+    prior_weights <- stats::weights(model)
+    sig <- sig * sqrt(mean(1 / prior_weights[which(prior_weights > 0)]))
+  }
+
   # ------------------------------------------------------------------
   # With a modeled dispersion (`dispformula = ~ x`), glmmTMB's sigma() is NA
   # and there is no single dispersion parameter. Without this check, some
