@@ -128,8 +128,6 @@ test_that("find_statistic", {
   expect_identical(find_statistic(m1), "chi-squared statistic")
 })
 
-unloadNamespace("logistf")
-
 test_that("get_predicted, confidence intervals use normal quantiles", {
   nd <- data.frame(age = 0:1, oc = 1, vic = 0, vicl = 0, vis = 0, dia = 0)
   X <- cbind(1, as.matrix(nd))
@@ -139,3 +137,5 @@ test_that("get_predicted, confidence intervals use normal quantiles", {
   expect_equal(out$CI_low, plogis(eta - qnorm(0.975) * se), tolerance = 1e-5)
   expect_equal(out$CI_high, plogis(eta + qnorm(0.975) * se), tolerance = 1e-5)
 })
+
+unloadNamespace("logistf")
