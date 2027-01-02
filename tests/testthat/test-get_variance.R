@@ -209,6 +209,42 @@ test_that("get_variance uses the null model of singular count models", {
 })
 
 
+test_that("get_variance, the null model of count models has its own variances", {
+  g <- rep(1:20, each = 10)
+  u <- seq(-1, 1, length.out = 20)[g]
+  w <- rep(seq(-1, 1, length.out = 10), 20)
+  d <- data.frame(g = factor(g), u = u, z = w - u)
+  # variance of the null model, lognormal approximation (Nakagawa et al. 2017)
+  null_variance <- function(model) {
+    null <- suppressMessages(stats::update(model, . ~ 1 + (1 | g)))
+    re_variance <- lme4::VarCorr(null)$g[1]
+    mu <- exp(unname(lme4::fixef(null)) + re_variance / 2)
+    c(re_variance, log1p(1 / mu))
+  }
+
+  # `u` explains all differences between the groups
+  d$y <- round(exp(1.5 + 0.8 * u))
+  m <- suppressMessages(lme4::glmer(y ~ u + (1 | g), data = d, family = poisson()))
+  expect_lt(lme4::VarCorr(m)$g[1], 1e-8)
+  expected <- null_variance(m)
+  expect_gt(expected[1], 0.1)
+  out <- get_variance(m, verbose = FALSE)
+  expect_null(out$var.random)
+  expect_equal(out$var.distribution, expected[2], tolerance = 1e-4)
+  expect_equal(out$var.residual, expected[2], tolerance = 1e-4)
+
+  # the groups differ only if `z` is taken into account
+  d$y <- round(exp(1.5 + 0.8 * w))
+  m <- suppressMessages(lme4::glmer(y ~ z + (1 | g), data = d, family = poisson()))
+  expect_gt(lme4::VarCorr(m)$g[1], 0.1)
+  expected <- null_variance(m)
+  expect_lt(expected[1], 1e-8)
+  out <- get_variance(m)
+  expect_equal(out$var.random, lme4::VarCorr(m)$g[1], tolerance = 1e-4)
+  expect_equal(out$var.distribution, expected[2], tolerance = 1e-4)
+})
+
+
 test_that("get_variance-8", {
   model <- lme4::lmer(Reaction ~ Days + (0 + Days || Subject), data = study_data)
   vmodel <- get_variance(model)

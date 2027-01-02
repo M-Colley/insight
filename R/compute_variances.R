@@ -138,7 +138,12 @@
 
   if (singular_fit && !(component %in% c("slope", "intercept"))) {
     # the variance of one term can be zero while the other variances are not
-    no_random_variance <- !.has_random_variance(model, mixed_effects_info, faminfo, tolerance)
+    no_random_variance <- !.has_random_variance(
+      model,
+      mixed_effects_info,
+      faminfo,
+      tolerance
+    )
     if (verbose && no_random_variance) {
       format_warning(
         sprintf(
@@ -195,10 +200,13 @@
     var.random <- .compute_variance_random(model, not_obs_terms, mixed_effects_info)
   }
 
-  # Variance of random effects for NULL model (lazy, see above)
+  # Variance of random effects for NULL model (lazy, see above). It does not
+  # depend on the singularity of the fitted model: predictors that explain all
+  # differences between groups have a null model with random effect variance. If
+  # the variances of the null model are zero, their sum is zero, not missing.
   delayedAssign(
     "var.random_null",
-    if (!no_random_variance && !is.null(me_info_null)) {
+    if (!is.null(me_info_null)) {
       # Separate observation variance from variance of random effects
       nr_null <- vapply(me_info_null$re, nrow, numeric(1))
       not_obs_terms_null <- names(nr_null[nr_null != n_obs(model_null)])

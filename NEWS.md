@@ -22,16 +22,21 @@
 
 ## Bug fixes
 
-* `get_variance()` returns the estimated variances of singular models if at
-  least one random effect variance is larger than zero. Before, all random
-  effects were ignored if a single variance was zero, and `performance::r2()`
-  returned a marginal R2 that was too large (easystats/performance#1138).
-
 * `get_variance()` returned a wrong distribution-specific variance for
   `cplm::cpglmm()` models with the default log link or `link = "log"`. It used
   the Poisson variance instead of the Tweedie variance, which it used only when
   `link` was a number, such as `link = 0`. Earlier R2 and ICC values from
   `performance::r2()` and `performance::icc()` for these models were wrong.
+
+* `get_variance()` returns the estimated variances of singular models if at
+  least one random effect variance is larger than zero. Before, all random
+  effects were ignored if a single variance was zero, and `performance::r2()`
+  returned a marginal R2 that was too large (easystats/performance#1138).
+
+* `get_variance()` returns the residual and the distribution-specific variance
+  of singular count models. They depend on the variances of the null model, not
+  on those of the fitted model. Before, both were missing, and
+  `performance::r2()` returned `NA`.
 
 * `get_priors()` now names the priors of *rstanarm* negative binomial models,
   so `parameters::model_parameters()` no longer fails on them (#1438).
