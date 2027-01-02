@@ -129,7 +129,7 @@ vcovFPC.merMod <- function(
   # 2. Extract the fixed effects structure ------------------------------------
 
   # Extract the fixed effects design matrix (X)
-  X <- lme4::getME(model, "X")
+  X <- .unscaled_modelmatrix(model)
 
   # Project the scaled random effects structure onto the fixed effects design matrix
   scaled_re_fe <- scaled_re_structure %*% X

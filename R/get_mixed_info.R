@@ -42,12 +42,42 @@ get_mixed_info.default <- function(model, verbose = TRUE, ...) {
     vc = lme4::VarCorr(model),
     re = lme4::ranef(model)
   )
+  # the model matrix needs the same units as the coefficients. lme4 2.1.0 does
+  # not convert the coefficients of models with one predictor
+  if (
+    .is_autoscaled(model) &&
+      !identical(unname(mixed_effects_info$beta), lme4::getME(model, "beta"))
+  ) {
+    mixed_effects_info$X <- .unscaled_modelmatrix(model)
+  }
 
   .fix_mm_rank_deficiency(mixed_effects_info)
 }
 
 
 # helper ---------------------
+
+# For `lmerControl(autoscale = TRUE)`, lme4 standardizes the columns of the model
+# matrix, but `fixef()` and `vcov()` refer to the original units (#1468).
+# `model.matrix()` also has the original units, but it fails for models with one
+# predictor (lme4 2.1.0).
+.is_autoscaled <- function(model) {
+  inherits(model, "merMod") &&
+    !is.null(attr(lme4::getME(model, "X"), "scaled:scale", exact = TRUE))
+}
+
+
+.unscaled_modelmatrix <- function(model) {
+  x <- lme4::getME(model, "X")
+  scales <- attr(x, "scaled:scale", exact = TRUE)
+  if (!is.null(scales)) {
+    columns <- setdiff(colnames(x), "(Intercept)")
+    unscaled <- sweep(x[, columns, drop = FALSE], 2, scales, `*`)
+    x[, columns] <- sweep(unscaled, 2, attr(x, "scaled:center", exact = TRUE), `+`)
+  }
+  x
+}
+
 
 .fix_mm_rank_deficiency <- function(mixed_effects_info) {
   # fix rank deficiency

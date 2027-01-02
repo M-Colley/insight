@@ -138,7 +138,11 @@
   }
 
   # Compute the adjusted covariance matrix
-  .vcovAdj16_internal(stats::vcov(model), .get_SigmaG(model), lme4::getME(model, "X"))
+  .vcovAdj16_internal(
+    stats::vcov(model),
+    .get_SigmaG(model),
+    .unscaled_modelmatrix(model)
+  )
 }
 
 

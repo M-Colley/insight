@@ -112,6 +112,9 @@
       # in the degrees of freedom
       dof <- .degrees_of_freedom_kr(x, verbose = verbose)
       return(attributes(dof)$vcov)
+    } else if (.is_autoscaled(x)) {
+      # pbkrtest mixes the units of the model matrix and of the coefficients
+      return(as.matrix(.vcov_kenward_ajusted(x)))
     } else {
       # for other packages, we need pbkrtest
       check_if_installed("pbkrtest")
