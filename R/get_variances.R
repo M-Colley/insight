@@ -75,8 +75,9 @@
 #' which depends on the model family.
 #' - **Gaussian:** For Gaussian models, it is
 #'   \ifelse{html}{\out{&sigma;<sup>2</sup>}}{\eqn{\sigma^2}} (i.e. `sigma(model)^2`).
-#'   For `nlme::lme()` models with a residual variance function, it is the
-#'   mean of the fitted conditional residual variances across observations.
+#'   For `nlme::lme()` models with a residual variance function, and for
+#'   `lme4::lmer()` models with weights, it is the mean of the fitted
+#'   conditional residual variances across observations.
 #' - **Student's t:** Like Gaussian models, with the variance
 #'   \eqn{\sigma^2 \nu / (\nu - 2)}, where \eqn{\nu} are the degrees of freedom.
 #' - **Bernoulli:** For models with binary outcome, it is
@@ -84,10 +85,16 @@
 #'   `1` for probit-link, and \ifelse{html}{\out{&pi;<sup>2</sup>/6}}{\eqn{\pi^2 / 6}}
 #'   for cloglog-links and the `"loglog"` link of cumulative link models.
 #' - **Binomial:** For other binomial models, the distribution-specific variance
-#'   for Bernoulli models is used, divided by a weighting factor based on the
-#'   number of trials and successes.
-#' - **Gamma:** Models from Gamma-families use \ifelse{html}{\out{&mu;<sup>2</sup>}}{\eqn{\mu^2}}
-#'   (as obtained from `family$variance()`).
+#'   for Bernoulli models is used, divided by the mean number of trials. This
+#'   number is the sum of successes and failures, or the weights if the response
+#'   is a proportion.
+#' - **Gamma, inverse Gaussian, and Gaussian with log or inverse link:** The
+#'   variance of the response at the mean \eqn{\mu} of the null model is
+#'   \eqn{V = \sigma^2 \mu^2} (Gamma), \eqn{V = \sigma^2 \mu^3} (inverse
+#'   Gaussian) or \eqn{V = \sigma^2} (Gaussian). Models with log link use it for
+#'   the approximation below. For the other links, the distribution-specific
+#'   variance is \eqn{V g'(\mu)^2} (delta method), with the link function
+#'   \eqn{g}. For the identity link, this is \eqn{V}.
 #' - **Beta:** Beta models with logit or cloglog link use the variance of the
 #'   linked response, and not the log-link approximation below. With
 #'   \eqn{\mu} the mean, \eqn{\phi} the precision, and
@@ -103,7 +110,8 @@
 #'   based on lognormal approximation,
 #'   \ifelse{html}{\out{log(1 + var(x) / &mu;<sup>2</sup>)}}{\eqn{log(1 + var(x) / \mu^2)}}
 #'   (see _Nakagawa et al. 2017_). Other approximation methods can be specified
-#'   with the `approximation` argument.
+#'   with the `approximation` argument. Count models with square root link always
+#'   use the delta method, \eqn{var(x) / (4 \mu)}.
 #' - **Zero-inflation models:** The expected variance of a zero-inflated model
 #'   is computed according to _Zuur et al. 2012, p277_.
 #'
@@ -173,10 +181,11 @@
 #' - Beta-binomial regression
 #' - Generalized Poisson regression (`glmmTMB::genpois()`)
 #' - Log-normal regression (`glmmTMB::lognormal()`)
+#' - Inverse Gaussian regression, and Gaussian regression with log or inverse link
 #' - Zero-inflated and hurdle models from **glmmTMB** (Poisson, nbinom1 and
 #'   nbinom2 families, and their zero-truncated versions)
 #'
-#' The last four were validated against limiting cases (for instance, a
+#' The last five were validated against limiting cases (for instance, a
 #' beta-binomial model with a large precision approaches the binomial model),
 #' closed-form values and simulated data, see the tests of this package.
 #' Following model families are not yet validated, but should work:
@@ -202,11 +211,11 @@
 #' and the standard deviation on the data scale, so that the distribution-specific
 #' variance is `log(1 + sigma^2 / mu^2)`.
 #'
-#' Log-normal regressions (e.g. `lognormal()` family in **glmmTMB** or
-#' `gaussian("log")`) often have a very low fixed effects variance (if they were
-#' calculated as suggested by _Nakagawa et al. 2017_). This results in very low
-#' ICC or r-squared values, which may not be meaningful (see
-#' [`performance::icc()`] or [`performance::r2_nakagawa()`]).
+#' Log-normal regressions (e.g. `lognormal()` family in **glmmTMB**) often have a
+#' very low fixed effects variance (if they were calculated as suggested by
+#' _Nakagawa et al. 2017_). This results in very low ICC or r-squared values,
+#' which may not be meaningful (see [`performance::icc()`] or
+#' [`performance::r2_nakagawa()`]).
 #'
 #' @references
 #'  - Johnson, P. C. D. (2014). Extension of Nakagawa & Schielzeth’s R2 GLMM to

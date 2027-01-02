@@ -156,8 +156,9 @@ which depends on the model family.
 \itemize{
 \item \strong{Gaussian:} For Gaussian models, it is
 \ifelse{html}{\out{&sigma;<sup>2</sup>}}{\eqn{\sigma^2}} (i.e. \code{sigma(model)^2}).
-For \code{nlme::lme()} models with a residual variance function, it is the
-mean of the fitted conditional residual variances across observations.
+For \code{nlme::lme()} models with a residual variance function, and for
+\code{lme4::lmer()} models with weights, it is the mean of the fitted
+conditional residual variances across observations.
 \item \strong{Student's t:} Like Gaussian models, with the variance
 \eqn{\sigma^2 \nu / (\nu - 2)}, where \eqn{\nu} are the degrees of freedom.
 \item \strong{Bernoulli:} For models with binary outcome, it is
@@ -165,10 +166,16 @@ mean of the fitted conditional residual variances across observations.
 \code{1} for probit-link, and \ifelse{html}{\out{&pi;<sup>2</sup>/6}}{\eqn{\pi^2 / 6}}
 for cloglog-links and the \code{"loglog"} link of cumulative link models.
 \item \strong{Binomial:} For other binomial models, the distribution-specific variance
-for Bernoulli models is used, divided by a weighting factor based on the
-number of trials and successes.
-\item \strong{Gamma:} Models from Gamma-families use \ifelse{html}{\out{&mu;<sup>2</sup>}}{\eqn{\mu^2}}
-(as obtained from \code{family$variance()}).
+for Bernoulli models is used, divided by the mean number of trials. This
+number is the sum of successes and failures, or the weights if the response
+is a proportion.
+\item \strong{Gamma, inverse Gaussian, and Gaussian with log or inverse link:} The
+variance of the response at the mean \eqn{\mu} of the null model is
+\eqn{V = \sigma^2 \mu^2} (Gamma), \eqn{V = \sigma^2 \mu^3} (inverse
+Gaussian) or \eqn{V = \sigma^2} (Gaussian). Models with log link use it for
+the approximation below. For the other links, the distribution-specific
+variance is \eqn{V g'(\mu)^2} (delta method), with the link function
+\eqn{g}. For the identity link, this is \eqn{V}.
 \item \strong{Beta:} Beta models with logit or cloglog link use the variance of the
 linked response, and not the log-link approximation below. With
 \eqn{\mu} the mean, \eqn{\phi} the precision, and
@@ -184,7 +191,8 @@ approximation below.
 based on lognormal approximation,
 \ifelse{html}{\out{log(1 + var(x) / &mu;<sup>2</sup>)}}{\eqn{log(1 + var(x) / \mu^2)}}
 (see \emph{Nakagawa et al. 2017}). Other approximation methods can be specified
-with the \code{approximation} argument.
+with the \code{approximation} argument. Count models with square root link always
+use the delta method, \eqn{var(x) / (4 \mu)}.
 \item \strong{Zero-inflation models:} The expected variance of a zero-inflated model
 is computed according to \emph{Zuur et al. 2012, p277}.
 }
@@ -269,11 +277,12 @@ following mixed models or model families:
 \item Beta-binomial regression
 \item Generalized Poisson regression (\code{glmmTMB::genpois()})
 \item Log-normal regression (\code{glmmTMB::lognormal()})
+\item Inverse Gaussian regression, and Gaussian regression with log or inverse link
 \item Zero-inflated and hurdle models from \strong{glmmTMB} (Poisson, nbinom1 and
 nbinom2 families, and their zero-truncated versions)
 }
 
-The last four were validated against limiting cases (for instance, a
+The last five were validated against limiting cases (for instance, a
 beta-binomial model with a large precision approaches the binomial model),
 closed-form values and simulated data, see the tests of this package.
 Following model families are not yet validated, but should work:
@@ -300,11 +309,11 @@ the link scale. For the log-normal family, \strong{glmmTMB} parameterizes the me
 and the standard deviation on the data scale, so that the distribution-specific
 variance is \code{log(1 + sigma^2 / mu^2)}.
 
-Log-normal regressions (e.g. \code{lognormal()} family in \strong{glmmTMB} or
-\code{gaussian("log")}) often have a very low fixed effects variance (if they were
-calculated as suggested by \emph{Nakagawa et al. 2017}). This results in very low
-ICC or r-squared values, which may not be meaningful (see
-\code{\link[performance:icc]{performance::icc()}} or \code{\link[performance:r2_nakagawa]{performance::r2_nakagawa()}}).
+Log-normal regressions (e.g. \code{lognormal()} family in \strong{glmmTMB}) often have a
+very low fixed effects variance (if they were calculated as suggested by
+\emph{Nakagawa et al. 2017}). This results in very low ICC or r-squared values,
+which may not be meaningful (see \code{\link[performance:icc]{performance::icc()}} or
+\code{\link[performance:r2_nakagawa]{performance::r2_nakagawa()}}).
 }
 
 \examples{

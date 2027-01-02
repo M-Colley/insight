@@ -28,6 +28,42 @@
   `link` was a number, such as `link = 0`. Earlier R2 and ICC values from
   `performance::r2()` and `performance::icc()` for these models were wrong.
 
+* Corrected the variance components from `get_variance()`, and thus the results
+  of `performance::icc()` and `performance::r2()`, for several mixed models
+  (#1468):
+
+  - Binomial models with `cbind(hits, n - hits)` as response, or with a
+    proportion as response and the number of trials as weights. The residual
+    variance was not divided by the number of trials.
+
+  - `lme4::lmer()` models with weights. The residual variance had the unit of
+    the weights. It is now the mean of `sigma(model)^2 / weights(model)`.
+
+  - *lme4* models with `autoscale = TRUE`. The fixed effects variance combined
+    standardized predictors with unstandardized coefficients. This also affected
+    `get_df(type = "kenward")`, and `get_varcov()` with `vcov = "kenward-roger"`
+    or `vcov = "FPC"`.
+
+  - Gamma and inverse Gaussian models with identity or inverse link, and inverse
+    Gaussian and Gaussian models with log link. The residual variance was not on
+    the scale of the linear predictor, so that ICC and R2 depended on the unit
+    of the response.
+
+  - `nbinom1()` and `nbinom12()` models from *glmmTMB*, and negative binomial
+    models with square root link. The residual variance was not based on the
+    variance function of these families.
+
+  - `MASS::glmmPQL()` models. The residual variance included the weights of the
+    working model.
+
+* `model_info()` no longer returns `is_zero_inflated = TRUE` for models from
+  `MASS::glmmPQL()` and `bife::bife()` (#1468).
+
+* `get_variance()`, `get_random()`, `null_model()`, `find_variables()` and
+  `n_grouplevels()` work for mixed models when the name of a grouping factor
+  contains a space, like `` `P ID` ``. `find_random(split_nested = TRUE)`
+  returns such names without backticks (#1468).
+
 * `get_priors()` now names the priors of *rstanarm* negative binomial models,
   so `parameters::model_parameters()` no longer fails on them (#1438).
 
