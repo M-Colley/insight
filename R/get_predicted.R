@@ -531,6 +531,11 @@ get_predicted.glm <- get_predicted.lm
 # predictions of "svyglm" models from the model matrix that is also used for
 # the standard errors. It has the basis and the factor levels of the model.
 .predict_svyglm <- function(x, data = NULL, type = "response") {
+  # contribution of each term. predict.svyglm() returns these values only for
+  # the model data and ignores new data
+  if (identical(type, "terms")) {
+    return(stats::predict.lm(x, newdata = data, type = "terms"))
+  }
   # values of the model data, which include the offsets
   if (is.null(data)) {
     eta <- x$linear.predictors

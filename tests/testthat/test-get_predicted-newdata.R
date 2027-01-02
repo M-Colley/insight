@@ -457,7 +457,12 @@ test_that("get_predicted - svyglm predictions use the basis and offset of the mo
   d$y <- d$x^2 + rnorm(100)
   d$b <- rbinom(100, 1, plogis(d$x))
   design <- survey::svydesign(ids = ~1, weights = ~w, data = d)
-  nd <- data.frame(x = c(0.1, 1, 2), f = c("a", "b", "c"), o = c(0, 0.5, 1), stringsAsFactors = FALSE)
+  nd <- data.frame(
+    x = c(0.1, 1, 2),
+    f = c("a", "b", "c"),
+    o = c(0, 0.5, 1),
+    stringsAsFactors = FALSE
+  )
 
   # reference: X %*% coef from the terms of the model, which have "predvars"
   eta <- function(m, data, offset = 0) {
@@ -483,7 +488,12 @@ test_that("get_predicted - svyglm predictions use the basis and offset of the mo
     out <- as.data.frame(get_predicted(m, ci = 0.95))
     expect_equal(out$Predicted, unname(fitted(m)), tolerance = 1e-6)
     V <- model.matrix(m)
-    expect_equal(out$SE, sqrt(rowSums((V %*% vcov(m)) * V)), tolerance = 1e-6, ignore_attr = TRUE)
+    expect_equal(
+      out$SE,
+      sqrt(rowSums((V %*% vcov(m)) * V)),
+      tolerance = 1e-6,
+      ignore_attr = TRUE
+    )
 
     m <- survey::svyglm(update(i, b ~ .), design = design, family = quasibinomial())
     for (rows in list(1, 1:3)) {
@@ -496,6 +506,37 @@ test_that("get_predicted - svyglm predictions use the basis and offset of the mo
   # `offset` argument
   m <- survey::svyglm(y ~ x, design = design, offset = o)
   X <- cbind(1, nd$x)
-  expect_equal(as.vector(get_predicted(m, data = nd)), as.vector(X %*% coef(m)) + nd$o, tolerance = 1e-6)
+  expect_equal(
+    as.vector(get_predicted(m, data = nd)),
+    as.vector(X %*% coef(m)) + nd$o,
+    tolerance = 1e-6
+  )
   expect_equal(as.vector(get_predicted(m)), unname(fitted(m)), tolerance = 1e-6)
+})
+
+test_that("get_predicted - svyglm predictions for each term", {
+  skip_if_not_installed("survey")
+  set.seed(1)
+  d <- data.frame(
+    x = rnorm(100),
+    f = factor(sample(c("a", "b", "c"), 100, TRUE)),
+    w = runif(100, 1, 3)
+  )
+  d$y <- d$x^2 + rnorm(100)
+  d$b <- rbinom(100, 1, plogis(d$x))
+  design <- survey::svydesign(ids = ~1, weights = ~w, data = d)
+  models <- list(
+    survey::svyglm(y ~ f + poly(x, 2), design = design),
+    survey::svyglm(b ~ f + poly(x, 2), design = design, family = quasibinomial())
+  )
+  # predict() has the values of the model data, and ignores new data
+  rows <- c(3, 50, 90)
+  for (m in models) {
+    expected <- predict(m, type = "terms")
+    out <- get_predicted(m, predict = "terms")
+    expect_identical(unique(out$Response), colnames(expected))
+    expect_equal(out$Predicted, as.vector(expected), tolerance = 1e-6)
+    out <- get_predicted(m, data = d[rows, ], predict = "terms")
+    expect_equal(out$Predicted, as.vector(expected[rows, ]), tolerance = 1e-6)
+  }
 })
